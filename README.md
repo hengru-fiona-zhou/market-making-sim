@@ -2,7 +2,7 @@
 
 A research-oriented Python simulator for exploring limit order book mechanics, spread capture, inventory risk, and adverse selection.
 
-> **Status:** Work in progress. The price-time-priority order book, seeded Poisson noise trader, and the first part of a fixed-spread market maker are implemented and covered by 18 tests. The event-driven simulator, inventory-aware quoting, informed trader, and analysis layer are on the roadmap.
+> **Status:** Work in progress. The price-time-priority order book, seeded Poisson noise trader, fixed-spread market maker, mark-to-market PnL, and baseline event loop are implemented and covered by 23 tests. Inventory-aware quoting, informed trading, and the analysis layer are next on the roadmap.
 
 ## Why this project exists
 
@@ -65,11 +65,9 @@ A C++ rewrite of the matching core and a replay of Binance BTC/USDT level-2 data
 | Seeded Poisson noise trader | Complete | Exponential inter-arrival times, random side and size, reproducible RNG |
 | Fixed-spread quote calculation | Complete | Symmetric bid and ask around a reference price |
 | Quote placement and replacement | Complete | Cancels old quotes and posts a fresh two-sided market |
-| Fill accounting | In progress | Market-maker sell fills are handled; the opposite direction is next |
-| Event-driven simulation loop | Planned | Will coordinate quote refreshes and noise-trader arrivals |
-| Mark-to-market PnL | Planned | Cash plus inventory valued at the current reference price |
-| Inventory-aware quoting | Planned | Avellaneda–Stoikov-style reservation price and quote skew |
-| Informed trader | Planned | Creates measurable adverse selection |
+| Fill accounting | Complete | Buy-side and sell-side fills update cash and inventory |
+| Event-driven simulation loop | Complete | Coordinates quote refreshes and seeded noise-trader arrivals |
+| Mark-to-market PnL | Complete | Cash plus inventory valued at the current reference price |
 | Research report and plots | Planned | PnL decomposition, inventory, drawdown, Sharpe, and sensitivity analysis |
 | Historical L2 replay | Optional | Potential Binance BTC/USDT extension |
 
@@ -178,7 +176,7 @@ For a fill of quantity \(q\) at price \(p\):
 - market maker buys: `inventory += q`, `cash -= p * q`;
 - market maker sells: `inventory -= q`, `cash += p * q`.
 
-The planned mark-to-market PnL is:
+The mark-to-market PnL is:
 
 \[
 \text{PnL}_t = \text{cash}_t + \text{inventory}_t \times S_t
@@ -252,7 +250,7 @@ Future agents will include an inventory-aware market maker and an informed trade
 
 ### `src/mmsim/simulator.py`
 
-Reserved for the event loop that will coordinate time, agents, the order book, state recording, and reproducible simulation runs.
+Contains the baseline event loop that coordinates time, agents, the order book, state recording, and reproducible simulation runs.
 
 ### `tests/`
 
@@ -300,9 +298,7 @@ From the repository root with the environment activated:
 pytest -q
 ```
 
-The current suite contains 18 tests.
-
-Order-book coverage includes:
+The current suite contains 23 tests.
 
 - best bid, best ask, spread, and mid;
 - FIFO time priority at the same price;
@@ -323,7 +319,8 @@ Agent coverage includes:
 - symmetric fixed-spread quotes;
 - two-sided quote placement;
 - cancellation and replacement of stale quotes;
-- market-maker sell-side cash and inventory accounting.
+- buy-side and sell-side cash and inventory accounting;
+- mark-to-market PnL and multi-event simulation history.
 
 Before committing a milestone, run:
 
@@ -371,12 +368,10 @@ Each behavior is introduced through a small test. This is particularly valuable 
 - [x] Symmetric quote calculation
 - [x] Two-sided quote placement
 - [x] Cancel-and-replace quote refresh
-- [ ] Complete buy-side and sell-side fill accounting
-- [ ] Mark-to-market PnL
-- [ ] Event-driven simulation loop
-- [ ] State and fill history
-- [ ] First inventory and PnL plots
-
+- [x] Complete buy-side and sell-side fill accounting
+- [x] Mark-to-market PnL
+- [x] Event-driven simulation loop
+- [x] State and fill history
 ### Phase 3 — Inventory-aware strategy
 
 - [ ] Reservation price based on inventory
@@ -432,7 +427,6 @@ The early versions of this project use a simplified market:
 - all displayed quantity is visible;
 - the strategy observes the state without delay;
 - the model represents one asset and one venue.
-- the model didn't automate trading process.
 
 ## What this project demonstrates
 
@@ -454,4 +448,4 @@ From a software perspective, it demonstrates:
 
 ## Disclaimer
 
-This repository is an personal simulation project. It is not financial advice or profitability.
+This repository is a personal simulation project. It is not financial advice or a claim of profitability.
