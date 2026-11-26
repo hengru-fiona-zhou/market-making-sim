@@ -2,7 +2,7 @@
 
 A research-oriented Python simulator for exploring limit order book mechanics, spread capture, inventory risk, and adverse selection.
 
-> **Status:** Work in progress. The price-time-priority order book, seeded Poisson noise trader, fixed-spread market maker, mark-to-market PnL, and baseline event loop are implemented and covered by 23 tests. Inventory-aware quoting, informed trading, and the analysis layer are next on the roadmap.
+> **Status:** Work in progress. The price-time-priority order book, seeded Poisson noise trader, fixed-spread market maker, mark-to-market PnL, baseline event loop, and first reproducible analysis are implemented and covered by 27 tests. Inventory-aware quoting and informed trading are next on the roadmap.
 
 ## Why this project exists
 
@@ -68,8 +68,23 @@ A C++ rewrite of the matching core and a replay of Binance BTC/USDT level-2 data
 | Fill accounting | Complete | Buy-side and sell-side fills update cash and inventory |
 | Event-driven simulation loop | Complete | Coordinates quote refreshes and seeded noise-trader arrivals |
 | Mark-to-market PnL | Complete | Cash plus inventory valued at the current reference price |
+| Baseline analysis | Complete | DataFrame history, CSV export, and inventory/PnL figure |
 | Research report and plots | Planned | PnL decomposition, inventory, drawdown, Sharpe, and sensitivity analysis |
 | Historical L2 replay | Optional | Potential Binance BTC/USDT extension |
+
+## Baseline experiment
+
+Run the seeded 1,000-event fixed-spread baseline from the repository root:
+
+```bash
+PYTHONPATH=src python -m mmsim.baseline
+```
+
+The experiment writes a detailed event history to `results/baseline_history.csv` and saves the following figure:
+
+![Fixed-spread baseline inventory and PnL](results/baseline_inventory_pnl.png)
+
+With seed `42`, inventory follows a random walk as buy and sell market orders arrive, while mark-to-market PnL rises as the market maker repeatedly earns one tick per filled unit. This is a deliberately favorable baseline: the reference price is constant and there is no informed trader, adverse selection, or fee. Later phases will remove those assumptions and compare risk-adjusted performance rather than treating the upward PnL line as evidence of a profitable real strategy.
 
 ## How the model works
 
@@ -223,10 +238,14 @@ market-making-sim/
 │       ├── __init__.py
 │       ├── orderbook.py
 │       ├── agents.py
-│       └── simulator.py
+│       ├── simulator.py
+│       ├── analysis.py
+│       └── baseline.py
 └── tests/
     ├── test_orderbook.py
-    └── test_agents.py
+    ├── test_agents.py
+    ├── test_simulator.py
+    └── test_analysis.py
 ```
 
 ### `src/mmsim/orderbook.py`
@@ -251,6 +270,10 @@ Future agents will include an inventory-aware market maker and an informed trade
 ### `src/mmsim/simulator.py`
 
 Contains the baseline event loop that coordinates time, agents, the order book, state recording, and reproducible simulation runs.
+
+### `src/mmsim/analysis.py` and `src/mmsim/baseline.py`
+
+Convert event history into analysis-ready tabular output, run the seeded baseline experiment, export CSV results, and render the inventory/PnL figure.
 
 ### `tests/`
 
@@ -298,7 +321,7 @@ From the repository root with the environment activated:
 pytest -q
 ```
 
-The current suite contains 23 tests.
+The current suite contains 27 tests.
 
 - best bid, best ask, spread, and mid;
 - FIFO time priority at the same price;
@@ -320,7 +343,8 @@ Agent coverage includes:
 - two-sided quote placement;
 - cancellation and replacement of stale quotes;
 - buy-side and sell-side cash and inventory accounting;
-- mark-to-market PnL and multi-event simulation history.
+- mark-to-market PnL and multi-event simulation history;
+- DataFrame conversion, CSV output, and plot generation.
 
 Before committing a milestone, run:
 
@@ -372,6 +396,8 @@ Each behavior is introduced through a small test. This is particularly valuable 
 - [x] Mark-to-market PnL
 - [x] Event-driven simulation loop
 - [x] State and fill history
+- [x] First inventory and PnL plots
+
 ### Phase 3 — Inventory-aware strategy
 
 - [ ] Reservation price based on inventory

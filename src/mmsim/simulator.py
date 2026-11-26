@@ -1,5 +1,25 @@
+import pandas as pd
+
 from mmsim.agents import FixedSpreadMarketMaker, NoiseTrader
 from mmsim.orderbook import OrderBook
+
+
+SimulationValue = float | int | str
+SimulationRecord = dict[str, SimulationValue]
+
+RESULT_COLUMNS = [
+    "time",
+    "side",
+    "order_qty",
+    "reference_price",
+    "best_bid",
+    "best_ask",
+    "mid",
+    "cash",
+    "inventory",
+    "pnl",
+    "fill_count",
+]
 
 
 class MarketMakingSimulator:
@@ -15,7 +35,7 @@ class MarketMakingSimulator:
 
         self.order_book = OrderBook()
         self.time = 0.0
-        self.history: list[dict[str, float | int]] = []
+        self.history: list[SimulationRecord] = []
 
     def initialize(self) -> None:
         fills = self.market_maker.refresh_quotes(
@@ -24,7 +44,7 @@ class MarketMakingSimulator:
         )
         self.market_maker.process_fills(fills)
 
-    def step(self) -> dict[str, float | int]:
+    def step(self) -> SimulationRecord:
         self.time += self.noise_trader.sample_interarrival()
 
         side, qty = self.noise_trader.sample_order()
@@ -42,8 +62,21 @@ class MarketMakingSimulator:
         )
         self.market_maker.process_fills(quote_fills)
 
-        result: dict[str, float | int] = {
+        best_bid = self.order_book.best_bid()
+        best_ask = self.order_book.best_ask()
+        mid = self.order_book.mid()
+
+        if best_bid is None or best_ask is None or mid is None:
+            raise RuntimeError("market maker failed to maintain two-sided quotes")
+
+        result: SimulationRecord = {
             "time": self.time,
+            "side": side.name,
+            "order_qty": qty,
+            "reference_price": self.reference_price,
+            "best_bid": best_bid,
+            "best_ask": best_ask,
+            "mid": mid,
             "cash": self.market_maker.cash,
             "inventory": self.market_maker.inventory,
             "pnl": self.market_maker.mark_to_market(
@@ -59,7 +92,7 @@ class MarketMakingSimulator:
     def run(
         self,
         num_events: int,
-    ) -> list[dict[str, float | int]]:
+    ) -> list[SimulationRecord]:
         if num_events <= 0:
             raise ValueError("num_events must be positive")
 
@@ -73,3 +106,9 @@ class MarketMakingSimulator:
             self.step()
 
         return self.history.copy()
+
+    def to_frame(self) -> pd.DataFrame:
+        return pd.DataFrame(
+            self.history,
+            columns=RESULT_COLUMNS,
+        )
