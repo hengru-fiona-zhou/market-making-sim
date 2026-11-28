@@ -2,7 +2,7 @@
 
 A research-oriented Python simulator for exploring limit order book mechanics, spread capture, inventory risk, and adverse selection.
 
-> **Status:** Work in progress. The price-time-priority order book, seeded Poisson noise trader, fixed-spread market maker, mark-to-market PnL, baseline event loop, and first reproducible analysis are implemented and covered by 27 tests. Inventory-aware quoting and informed trading are next on the roadmap.
+> **Status:** Work in progress. The simulator supports a price-time-priority order book, seeded Poisson order flow, fixed-spread quotes, and PnL attribution with a moving reference price. Inventory-aware quoting and informed trading are next on the roadmap.
 
 ## Why this project exists
 
@@ -69,7 +69,8 @@ A C++ rewrite of the matching core and a replay of Binance BTC/USDT level-2 data
 | Event-driven simulation loop | Complete | Coordinates quote refreshes and seeded noise-trader arrivals |
 | Mark-to-market PnL | Complete | Cash plus inventory valued at the current reference price |
 | Baseline analysis | Complete | DataFrame history, CSV export, and inventory/PnL figure |
-| Research report and plots | Planned | PnL decomposition, inventory, drawdown, Sharpe, and sensitivity analysis |
+| Reference-price model | Complete | Optional seeded tick random walk with per-event PnL attribution |
+| Research report and plots | Planned | Drawdown, Sharpe, and sensitivity analysis |
 | Historical L2 replay | Optional | Potential Binance BTC/USDT extension |
 
 ## Baseline experiment
@@ -84,7 +85,15 @@ The experiment writes a detailed event history to `results/baseline_history.csv`
 
 ![Fixed-spread baseline inventory and PnL](results/baseline_inventory_pnl.png)
 
-With seed `42`, inventory follows a random walk as buy and sell market orders arrive, while mark-to-market PnL rises as the market maker repeatedly earns one tick per filled unit. This is a deliberately favorable baseline: the reference price is constant and there is no informed trader, adverse selection, or fee. Later phases will remove those assumptions and compare risk-adjusted performance rather than treating the upward PnL line as evidence of a profitable real strategy.
+With order-flow seed `42`, inventory follows a random walk as buy and sell market orders arrive. At a constant reference price, each filled unit adds one tick of mark-to-market PnL.
+
+Run the same order flow with a reference price that moves up or down one tick, with equal probability, after each order event.
+
+```bash
+PYTHONPATH=src python -m mmsim.baseline --price-step 1
+```
+
+This run saves the CSV and figure under `results/moving_price/`. It uses a separate price seed (`43`) so both runs see the same orders. Over 1,000 events, the constant-price run finishes at `+3,085` ticks × units. The moving-price run earns the same `+3,085` from execution, loses `530` to inventory revaluation, and finishes at `+2,555`.
 
 ## How the model works
 
@@ -197,11 +206,11 @@ The mark-to-market PnL is:
 \text{PnL}_t = \text{cash}_t + \text{inventory}_t \times S_t
 \]
 
-This separates realized cash flows from the current value of the remaining position. Later analysis will further decompose spread capture, inventory revaluation, and adverse-selection cost.
+Each event records `execution_pnl` from fills marked at the prevailing reference price and `inventory_pnl` from the price change. Inventory PnL equals the post-fill inventory multiplied by the reference-price change. The two components sum to the change in mark-to-market PnL for the event.
 
-## Planned simulation flow
+## Simulation flow
 
-The simulator will be event driven rather than advancing through unnecessarily small fixed time steps.
+The simulator advances to the next order arrival at each step.
 
 ```mermaid
 flowchart TD
@@ -210,15 +219,15 @@ flowchart TD
     C --> D[Noise trader submits market order]
     D --> E[Order book produces fills]
     E --> F[Update cash and inventory]
-    F --> G[Update reference price and mark-to-market PnL]
-    G --> H[Record time, quotes, fills, inventory, cash, and PnL]
+    F --> G[Move the reference price and revalue inventory]
+    G --> J[Cancel and refresh market-maker quotes]
+    J --> H[Record quotes, inventory, and PnL]
     H --> I{Simulation finished?}
-    I -- No --> J[Cancel and refresh market-maker quotes]
-    J --> C
+    I -- No --> C
     I -- Yes --> K[Return results for analysis]
 ```
 
-The exact timing and reference-price process will be made explicit in the implementation so that strategy comparisons use the same market path and random seed.
+The optional price process is an unbounded random walk in integer ticks. Each increment is independent of order flow and has the same magnitude per event.
 
 ## Architecture
 
@@ -321,7 +330,7 @@ From the repository root with the environment activated:
 pytest -q
 ```
 
-The current suite contains 27 tests.
+The current suite contains 28 tests.
 
 - best bid, best ask, spread, and mid;
 - FIFO time priority at the same price;
@@ -344,7 +353,8 @@ Agent coverage includes:
 - cancellation and replacement of stale quotes;
 - buy-side and sell-side cash and inventory accounting;
 - mark-to-market PnL and multi-event simulation history;
-- DataFrame conversion, CSV output, and plot generation.
+- DataFrame conversion, CSV output, and plot generation;
+- seeded price changes, quote updates, and per-event PnL attribution.
 
 Before committing a milestone, run:
 
@@ -400,6 +410,7 @@ Each behavior is introduced through a small test. This is particularly valuable 
 
 ### Phase 3 — Inventory-aware strategy
 
+- [x] Seeded moving reference price and inventory PnL
 - [ ] Reservation price based on inventory
 - [ ] Inventory-skewed bid and ask quotes
 - [ ] Configurable risk aversion
@@ -446,7 +457,7 @@ The final experiments should make it possible to answer questions such as:
 The early versions of this project use a simplified market:
 
 - order flow is initially independent and symmetric;
-- reference-price dynamics are not yet implemented;
+- price changes are independent of order flow and occur once per event;
 - the market maker has no latency;
 - quotes can be refreshed without fees or exchange throttles;
 - no transaction costs or rebates are applied;
