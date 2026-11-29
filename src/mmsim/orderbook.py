@@ -168,7 +168,10 @@ class OrderBook:
         side: Side,
         qty: int,
         owner: str,
+        *,
+        limit_price: Optional[int] = None,
     ) -> List[Fill]:
+        """Match immediately up to the optional price limit and discard the remainder."""
         order = Order(
             order_id=self._new_id(),
             side=side,
@@ -178,7 +181,7 @@ class OrderBook:
             timestamp=self._tick(),
         )
 
-        return self._match(order, limit_price=None)
+        return self._match(order, limit_price=limit_price)
 
     def cancel(self, order_id: int) -> bool:
         order = self.orders.get(order_id)

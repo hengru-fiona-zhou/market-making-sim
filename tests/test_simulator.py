@@ -1,5 +1,31 @@
-from mmsim.agents import FixedSpreadMarketMaker, NoiseTrader
+from mmsim.agents import FixedSpreadMarketMaker, InventorySkewMarketMaker, NoiseTrader
 from mmsim.simulator import MarketMakingSimulator
+
+
+def test_inventory_skew_changes_execution_with_the_same_order_flow():
+    fixed = FixedSpreadMarketMaker(half_spread=1, order_size=5)
+    skewed = InventorySkewMarketMaker(half_spread=1, order_size=5, inventory_per_tick=5)
+    events = []
+    for market_maker in (fixed, skewed):
+        market_maker.inventory = 5
+        market_maker.cash = -500
+        simulator = MarketMakingSimulator(
+            reference_price=100,
+            market_maker=market_maker,
+            noise_trader=NoiseTrader(
+                arrival_rate=2.0, max_order_size=1, seed=42, max_cross_ticks=0
+            ),
+        )
+        events.append(simulator.run(num_events=1)[0])
+
+    fixed_event, skewed_event = events
+    assert fixed_event["time"] == skewed_event["time"]
+    assert fixed_event["side"] == skewed_event["side"] == "BUY"
+    assert fixed_event["order_qty"] == skewed_event["order_qty"] == 1
+    assert fixed_event["fill_count"] == 0
+    assert skewed_event["fill_count"] == 1
+    assert fixed_event["inventory"] == 5
+    assert skewed_event["inventory"] == 4
 
 
 def test_simulator_initializes_two_sided_market():

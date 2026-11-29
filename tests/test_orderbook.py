@@ -1,6 +1,18 @@
 from mmsim.orderbook import OrderBook, Side
 
 
+def test_market_order_stops_at_price_limit_and_discards_remainder():
+    book = OrderBook()
+    book.add_limit_order(Side.SELL, 100, 2, "inside_limit")
+    book.add_limit_order(Side.SELL, 101, 5, "outside_limit")
+
+    fills = book.market_order(Side.BUY, 4, "taker", limit_price=100)
+
+    assert [(fill.price, fill.qty) for fill in fills] == [(100, 2)]
+    assert book.best_ask() == 101
+    assert book.best_bid() is None
+
+
 def test_resting_orders_set_best_prices():
     ob = OrderBook()
 

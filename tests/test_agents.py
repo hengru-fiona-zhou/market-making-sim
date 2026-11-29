@@ -1,7 +1,17 @@
 import pytest
 
-from mmsim.agents import FixedSpreadMarketMaker, NoiseTrader
+from mmsim.agents import FixedSpreadMarketMaker, InventorySkewMarketMaker, NoiseTrader
 from mmsim.orderbook import Fill, OrderBook, Side
+
+
+@pytest.mark.parametrize(
+    ("inventory", "quotes"), [(4, (98, 102)), (5, (97, 101)), (-50, (100, 104))]
+)
+def test_inventory_skew_preserves_spread_and_limits_shift(inventory, quotes):
+    maker = InventorySkewMarketMaker(half_spread=2, order_size=5, inventory_per_tick=5)
+    maker.inventory = inventory
+
+    assert maker.quote_prices(100) == quotes
 
 
 def test_noise_trader_interarrival_is_positive():

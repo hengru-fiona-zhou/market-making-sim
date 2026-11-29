@@ -2,7 +2,7 @@
 
 A research-oriented Python simulator for exploring limit order book mechanics, spread capture, inventory risk, and adverse selection.
 
-> **Status:** Work in progress. The simulator supports a price-time-priority order book, seeded Poisson order flow, fixed-spread quotes, and PnL attribution with a moving reference price. Inventory-aware quoting and informed trading are next on the roadmap.
+> **Status:** Work in progress. The simulator supports a price-time-priority order book, seeded Poisson order flow, fixed-spread and inventory-skew quotes, and PnL attribution with a moving reference price.
 
 ## Why this project exists
 
@@ -70,6 +70,7 @@ A C++ rewrite of the matching core and a replay of Binance BTC/USDT level-2 data
 | Mark-to-market PnL | Complete | Cash plus inventory valued at the current reference price |
 | Baseline analysis | Complete | DataFrame history, CSV export, and inventory/PnL figure |
 | Reference-price model | Complete | Optional seeded tick random walk with per-event PnL attribution |
+| Inventory-skew experiment | Complete | Paired comparison with price-sensitive order flow |
 | Research report and plots | Planned | Drawdown, Sharpe, and sensitivity analysis |
 | Historical L2 replay | Optional | Potential Binance BTC/USDT extension |
 
@@ -94,6 +95,23 @@ PYTHONPATH=src python -m mmsim.baseline --price-step 1
 ```
 
 This run saves the CSV and figure under `results/moving_price/`. It uses a separate price seed (`43`) so both runs see the same orders. Over 1,000 events, the constant-price run finishes at `+3,085` ticks × units. The moving-price run earns the same `+3,085` from execution, loses `530` to inventory revaluation, and finishes at `+2,555`.
+
+## Inventory-skew experiment
+
+```bash
+PYTHONPATH=src python -m mmsim.comparison
+```
+
+Both strategies quote a four-tick spread. The inventory-skew strategy shifts both quotes down when long and up when short, by one tick per five units of inventory, capped at two ticks. A lower ask makes selling inventory easier when the market maker is long. A higher bid makes buying inventory easier when it is short.
+
+Each order samples a willingness to cross of zero to three ticks from the reference price. A buy executes only at or below its maximum price, and a sell executes only at or above its minimum price. Unfilled quantities are discarded. Both strategies get the same seeded order attempts and reference-price path within each trial.
+
+| Strategy | Mean absolute inventory | Mean peak absolute inventory | Fill rate | Mean final PnL | Final PnL SD |
+|---|---:|---:|---:|---:|---:|
+| Fixed spread | 43.43 | 104.00 | 50.0% | 3,484.5 | 1,701.0 |
+| Inventory skew | 4.28 | 13.00 | 49.9% | 2,555.5 | 252.9 |
+
+The comparison averages 30 paired trials of 1,000 events. Fill rate is the share of order attempts with a fill. PnL is in ticks × units. Under these assumptions, inventory skew lowers average exposure and ending PnL variability, with a lower mean ending PnL.
 
 ## How the model works
 
@@ -249,7 +267,8 @@ market-making-sim/
 │       ├── agents.py
 │       ├── simulator.py
 │       ├── analysis.py
-│       └── baseline.py
+│       ├── baseline.py
+│       └── comparison.py
 └── tests/
     ├── test_orderbook.py
     ├── test_agents.py
@@ -274,7 +293,7 @@ Contains trading agents:
 - `NoiseTrader` for stochastic uninformed order flow;
 - `FixedSpreadMarketMaker` for symmetric two-sided quoting and position accounting.
 
-Future agents will include an inventory-aware market maker and an informed trader.
+`InventorySkewMarketMaker` reuses the fixed-spread maker's quote placement and accounting while shifting its quote center based on inventory.
 
 ### `src/mmsim/simulator.py`
 
@@ -330,7 +349,7 @@ From the repository root with the environment activated:
 pytest -q
 ```
 
-The current suite contains 28 tests.
+The current suite contains 33 tests.
 
 - best bid, best ask, spread, and mid;
 - FIFO time priority at the same price;
@@ -411,10 +430,9 @@ Each behavior is introduced through a small test. This is particularly valuable 
 ### Phase 3 — Inventory-aware strategy
 
 - [x] Seeded moving reference price and inventory PnL
-- [ ] Reservation price based on inventory
-- [ ] Inventory-skewed bid and ask quotes
-- [ ] Configurable risk aversion
-- [ ] Side-by-side comparison with the fixed-spread baseline
+- [x] Inventory-skewed bid and ask quotes
+- [x] Side-by-side comparison with the fixed-spread baseline
+- [ ] Calibrate skew strength and test sensitivity
 
 ### Phase 4 — Adverse selection
 

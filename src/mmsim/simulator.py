@@ -66,6 +66,7 @@ class MarketMakingSimulator:
             side=side,
             qty=qty,
             owner="noise",
+            limit_price=self.noise_trader.sample_price_limit(side, self.reference_price),
         )
         self.market_maker.process_fills(fills)
 

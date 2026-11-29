@@ -9,6 +9,8 @@ class NoiseTrader:
         arrival_rate: float,
         max_order_size: int = 5,
         seed: int | None = None,
+        *,
+        max_cross_ticks: int | None = None,
     ) -> None:
         if arrival_rate <= 0:
             raise ValueError("arrival_rate must be positive")
@@ -16,8 +18,12 @@ class NoiseTrader:
         if max_order_size <= 0:
             raise ValueError("max_order_size must be positive")
 
+        if max_cross_ticks is not None and max_cross_ticks < 0:
+            raise ValueError("max_cross_ticks must be nonnegative")
+
         self.arrival_rate = arrival_rate
         self.max_order_size = max_order_size
+        self.max_cross_ticks = max_cross_ticks
         self.rng = np.random.default_rng(seed)
 
     def sample_interarrival(self) -> float:
@@ -42,6 +48,15 @@ class NoiseTrader:
         )
 
         return side, qty
+
+    def sample_price_limit(self, side: Side, reference_price: int) -> int | None:
+        """Sample the maximum buy price or minimum sell price for this order."""
+        if self.max_cross_ticks is None:
+            return None
+
+        ticks = int(self.rng.integers(self.max_cross_ticks + 1))
+        return reference_price + side.value * ticks
+
 
 class FixedSpreadMarketMaker:
     def __init__(
@@ -135,3 +150,27 @@ class FixedSpreadMarketMaker:
         reference_price: int,
     ) -> int:
         return self.cash + self.inventory * reference_price
+
+
+class InventorySkewMarketMaker(FixedSpreadMarketMaker):
+    """Shift quotes by one tick per inventory band, up to the half-spread."""
+
+    def __init__(
+        self,
+        half_spread: int,
+        order_size: int,
+        *,
+        inventory_per_tick: int,
+        owner: str = "mm",
+    ) -> None:
+        super().__init__(half_spread, order_size, owner)
+        if inventory_per_tick <= 0:
+            raise ValueError("inventory_per_tick must be positive")
+
+        self.inventory_per_tick = inventory_per_tick
+
+    def quote_prices(self, reference_price: int) -> tuple[int, int]:
+        shift = min(abs(self.inventory) // self.inventory_per_tick, self.half_spread)
+        if self.inventory > 0:
+            shift = -shift
+        return super().quote_prices(reference_price + shift)
