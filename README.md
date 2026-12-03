@@ -102,16 +102,25 @@ This run saves the CSV and figure under `results/moving_price/`. It uses a separ
 PYTHONPATH=src python -m mmsim.comparison
 ```
 
-Both strategies quote a four-tick spread. The inventory-skew strategy shifts both quotes down when long and up when short, by one tick per five units of inventory, capped at two ticks. A lower ask makes selling inventory easier when the market maker is long. A higher bid makes buying inventory easier when it is short.
+Both strategies quote a four-tick spread. The inventory-skew strategy shifts both quotes down when long and up when short, by one tick per five units of inventory by default, capped at two ticks. A lower ask makes selling inventory easier when the market maker is long. A higher bid makes buying inventory easier when it is short.
 
 Each order samples a willingness to cross of zero to three ticks from the reference price. A buy executes only at or below its maximum price, and a sell executes only at or above its minimum price. Unfilled quantities are discarded. Both strategies get the same seeded order attempts and reference-price path within each trial.
 
-| Strategy | Mean absolute inventory | Mean peak absolute inventory | Fill rate | Mean final PnL | Final PnL SD |
+Compare several inventory thresholds on the same trial seeds:
+
+```bash
+PYTHONPATH=src python -m mmsim.comparison --inventory-bands 2 5 10 20
+```
+
+| Strategy (inventory units per tick of skew) | Mean absolute inventory | Mean peak absolute inventory | Fill rate | Mean final PnL | Final PnL SD |
 |---|---:|---:|---:|---:|---:|
 | Fixed spread | 43.43 | 104.00 | 50.0% | 3,484.5 | 1,701.0 |
-| Inventory skew | 4.28 | 13.00 | 49.9% | 2,555.5 | 252.9 |
+| Inventory skew (2) | 2.54 | 8.00 | 50.1% | 1,897.7 | 145.0 |
+| Inventory skew (5) | 4.28 | 13.00 | 49.9% | 2,555.5 | 252.9 |
+| Inventory skew (10) | 7.00 | 21.00 | 50.1% | 2,798.6 | 321.8 |
+| Inventory skew (20) | 11.87 | 32.00 | 50.1% | 2,963.3 | 459.3 |
 
-The comparison averages 30 paired trials of 1,000 events. Fill rate is the share of order attempts with a fill. PnL is in ticks × units. Under these assumptions, inventory skew lowers average exposure and ending PnL variability, with a lower mean ending PnL.
+The comparison uses 30 paired trials of 1,000 events. Fill rate is the share of order attempts with a fill. PnL is in ticks × units, and its standard deviation is measured across trial endings. Among the tested bands, smaller bands give lower inventory exposure, lower PnL variability, and lower mean PnL. Fill rates stay near 50% in this order-flow model.
 
 ## How the model works
 
@@ -432,7 +441,7 @@ Each behavior is introduced through a small test. This is particularly valuable 
 - [x] Seeded moving reference price and inventory PnL
 - [x] Inventory-skewed bid and ask quotes
 - [x] Side-by-side comparison with the fixed-spread baseline
-- [ ] Calibrate skew strength and test sensitivity
+- [x] Run a skew-strength sensitivity sweep
 
 ### Phase 4 — Adverse selection
 
